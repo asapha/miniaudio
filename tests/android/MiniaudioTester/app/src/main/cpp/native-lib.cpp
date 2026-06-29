@@ -36,6 +36,12 @@ static void data_callback(ma_device* pDevice, void* pFramesOut, const void* pFra
 
     (void)pFramesIn;
 
+//    static auto last_call = std::chrono::steady_clock::now();
+//    auto now = std::chrono::steady_clock::now();
+//    auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_call).count();
+//    last_call = now;
+//    ma_log_postf(ma_device_get_log(pDevice), MA_LOG_LEVEL_DEBUG, "data_callback: %lld ms since last call (frameCount=%u)", (long long) elapsed_ms, frameCount);
+
     ma_waveform_read_pcm_frames(&pAudioState->waveform, pFramesOut, frameCount, nullptr);
 }
 
@@ -65,7 +71,7 @@ Java_io_miniaud_miniaudiotester_MainActivity_UninitializeAudio(JNIEnv *env, jobj
 
 extern "C"
 JNIEXPORT jlong JNICALL
-Java_io_miniaud_miniaudiotester_MainActivity_PlayAudio(JNIEnv *env, jobject, jlong audioState, int backend)
+Java_io_miniaud_miniaudiotester_MainActivity_PlayAudio(JNIEnv *env, jobject, jlong audioState, int backend, int sampleRate, int periodSizeInFrames)
 {
     auto* pAudioState = (audio_state_t*)audioState;
     ma_result result;
@@ -98,12 +104,21 @@ Java_io_miniaud_miniaudiotester_MainActivity_PlayAudio(JNIEnv *env, jobject, jlo
         ma_device_config deviceConfig = ma_device_config_init(ma_device_type_playback);
         deviceConfig.dataCallback = data_callback;
         deviceConfig.pUserData = pAudioState;
+        deviceConfig.sampleRate = sampleRate;
+        deviceConfig.noFixedSizedCallback = true;
+        deviceConfig.aaudio.performanceMode = ma_aaudio_performance_mode_low_latency;
+        deviceConfig.periodSizeInFrames = periodSizeInFrames;
+//         deviceConfig.periods = 1;
+//        deviceConfig.aaudio.allowSetBufferCapacity = true;
 
         result = ma_device_init_ex((backendCount == 0) ? nullptr : pBackends, backendCount, &contextConfig, &deviceConfig, &pAudioState->device);
         if (result != MA_SUCCESS) {
             audio_state_set_error(pAudioState, (std::string("Failed to initialize device. ") + ma_result_description(result)).c_str());
             pAudioState->hasDevice = false;
         }
+
+        auto periodInMilliseconds = ma_calculate_buffer_size_in_milliseconds_from_frames(periodSizeInFrames, sampleRate);
+        ma_log_postf(ma_device_get_log(&pAudioState->device), MA_LOG_LEVEL_DEBUG, "periodInMilliseconds: %d", periodInMilliseconds);
 
         /* Before starting the device we will need a waveform object. This should never fail to initialize. */
         ma_waveform_config waveformConfig = ma_waveform_config_init(pAudioState->device.playback.format, pAudioState->device.playback.channels, pAudioState->device.sampleRate, ma_waveform_type_sine, 0.2, 400);

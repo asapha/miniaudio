@@ -1,9 +1,10 @@
 package io.miniaud.miniaudiotester
 
 import android.annotation.SuppressLint
+import android.media.AudioManager
 import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
-import android.widget.TextView
+import android.util.Log
 import io.miniaud.miniaudiotester.databinding.ActivityMainBinding
 
 enum class AudioBackend(val value: Int)
@@ -34,7 +35,15 @@ class MainActivity : AppCompatActivity()
                 backend = AudioBackend.BACKEND_AUTO
             }
 
-            audioState = PlayAudio(audioState, backend.value)
+            // Find the optimal sample rate and buffer size for the device.
+            // https://developer.android.com/ndk/guides/audio/audio-latency#buffer-size
+            val am = getSystemService(AUDIO_SERVICE) as AudioManager
+            val sampleRate = am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE).toInt()
+            val framesPerBuffer = am.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER).toInt()
+
+            Log.d("MiniAudioTester", "PROPERTY_OUTPUT_SAMPLE_RATE: $sampleRate, PROPERTY_OUTPUT_FRAMES_PER_BUFFER: $framesPerBuffer")
+
+            audioState = PlayAudio(audioState, backend.value, sampleRate = sampleRate, periodSizeInFrames = framesPerBuffer)
             if (HasAudioError(audioState)) {
                 binding.textInfo.text = GetAudioError(audioState)
             } else {
@@ -64,7 +73,7 @@ class MainActivity : AppCompatActivity()
     private var audioState: Long = 0
 
     external fun UninitializeAudio(audioState: Long): Long
-    external fun PlayAudio(audioState: Long, backend: Int): Long
+    external fun PlayAudio(audioState: Long, backend: Int, sampleRate: Int, periodSizeInFrames: Int): Long
     external fun PauseAudio(audioState: Long): Long
     external fun HasAudioError(audioState: Long): Boolean
     external fun GetAudioError(audioState: Long): String
